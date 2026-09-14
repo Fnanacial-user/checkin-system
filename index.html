@@ -10199,7 +10199,14 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 
   .checkin-search{width:100%;margin-bottom:14px;padding:11px 14px;font-size:1rem;}
 
-  .checkin-groups{display:flex;flex-direction:column;gap:6px;}
+  .checkin-filter-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+  .checkin-filter-chip{
+    font-family:'Noto Sans TC',sans-serif;font-weight:600;font-size:0.82rem;
+    background:#fff;border:1px solid var(--line);color:var(--ink-soft);
+    padding:6px 13px;cursor:pointer;
+  }
+  .checkin-filter-chip.active{background:var(--forest);border-color:var(--forest);color:#fff;}
+  .checkin-filter-chip .count{opacity:0.75;font-weight:400;}
   .checkin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-bottom:20px;}
   .checkin-group-header{
     font-family:'Noto Serif TC',serif;font-weight:700;font-size:1rem;color:var(--forest-deep);
@@ -10346,6 +10353,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         </div>
       </div>
 
+      <div id="checkinFilterRow" class="checkin-filter-row"></div>
       <input type="text" id="checkinSearch" class="checkin-search" placeholder="搜尋姓名..." />
       <div id="summaryBar" class="summary-bar"></div>
       <div id="checkinGrid" class="checkin-groups"></div>
@@ -10661,6 +10669,7 @@ async function computeNonMemberHistory(excludeEventId){
 async function renderCheckin(){
   const id = document.getElementById('eventSelectCheckin').value;
   const empty = document.getElementById('checkinEmpty');
+  checkinGroupFilter = null; // 換活動時重置篩選
 
   if(checkinUnsubscribe){ checkinUnsubscribe(); checkinUnsubscribe = null; }
 
@@ -10695,6 +10704,7 @@ async function fallbackLoadCheckin(id){
 }
 
 const CHECKIN_GROUP_ORDER = ['理監事', '榮譽顧問／榮譽理事', '永久', '企業', '一般', '非會員'];
+let checkinGroupFilter = null; // null = 顯示全部類別，否則只顯示這個類別
 
 function buildCheckinCard(name, ev){
   const done = !!(ev.checkins && ev.checkins[name]);
@@ -10732,9 +10742,40 @@ function buildCheckinCard(name, ev){
 function renderCheckinGridOnly(){
   const ev = currentEventCheckin;
   const grid = document.getElementById('checkinGrid');
+  const filterRow = document.getElementById('checkinFilterRow');
   const summary = document.getElementById('summaryBar');
   grid.innerHTML = '';
-  if(!ev){ summary.innerHTML=''; return; }
+  if(!ev){ summary.innerHTML=''; filterRow.innerHTML=''; return; }
+
+  // 先依「全部報名者」（不受搜尋框影響）算出每個類別各有幾人，用來畫篩選按鈕
+  const allGroupsCount = {};
+  ev.registrants.forEach(name=>{
+    const type = findRosterType(name) || '非會員';
+    allGroupsCount[type] = (allGroupsCount[type] || 0) + 1;
+  });
+  const orderedGroupNames = CHECKIN_GROUP_ORDER.concat(
+    Object.keys(allGroupsCount).filter(g => !CHECKIN_GROUP_ORDER.includes(g))
+  ).filter(g => allGroupsCount[g] > 0);
+
+  filterRow.innerHTML = '';
+  const allChip = document.createElement('button');
+  allChip.type = 'button';
+  allChip.className = 'checkin-filter-chip' + (checkinGroupFilter === null ? ' active' : '');
+  allChip.innerHTML = `全部 <span class="count">(${ev.registrants.length})</span>`;
+  allChip.addEventListener('click', ()=>{ checkinGroupFilter = null; renderCheckinGridOnly(); });
+  filterRow.appendChild(allChip);
+  orderedGroupNames.forEach(groupName=>{
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'checkin-filter-chip' + (checkinGroupFilter === groupName ? ' active' : '');
+    chip.innerHTML = `${escapeHtml(groupName)} <span class="count">(${allGroupsCount[groupName]})</span>`;
+    chip.addEventListener('click', ()=>{
+      checkinGroupFilter = (checkinGroupFilter === groupName) ? null : groupName;
+      renderCheckinGridOnly();
+    });
+    filterRow.appendChild(chip);
+  });
+
   const q = normalizeName(document.getElementById('checkinSearch').value || '');
   const names = ev.registrants.filter(n => !q || normalizeName(n).includes(q));
 
@@ -10747,6 +10788,7 @@ function renderCheckinGridOnly(){
   });
 
   CHECKIN_GROUP_ORDER.concat(Object.keys(groups).filter(g=>!CHECKIN_GROUP_ORDER.includes(g))).forEach(groupName=>{
+    if(checkinGroupFilter !== null && groupName !== checkinGroupFilter) return;
     const groupNames = groups[groupName];
     if(!groupNames || groupNames.length === 0) return;
 
