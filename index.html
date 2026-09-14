@@ -214,7 +214,24 @@
   </div>
 </div>
 
-<script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
+import {
+  getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAJe7_J_21JnUN2v65doiu2JVwVUMG6wEM",
+  authDomain: "checkin-system-e820c.firebaseapp.com",
+  projectId: "checkin-system-e820c",
+  storageBucket: "checkin-system-e820c.firebasestorage.app",
+  messagingSenderId: "633310842109",
+  appId: "1:633310842109:web:fc19afe37696f3e9c34294"
+};
+const fbApp = initializeApp(firebaseConfig);
+const db = getFirestore(fbApp);
+const COLLECTION = 'checkin_app';
+
 const ROSTER_KEY = 'paid_members_roster';
 const EVENTS_INDEX_KEY = 'events_index';
 let roster = [];
@@ -225,15 +242,14 @@ let scanning = false;
 let scanStream = null;
 let lastScanTime = 0;
 let storageMode = 'unknown'; // 'cloud' | 'local' | 'memory'
+let checkinUnsubscribe = null; // active Firestore real-time listener for the checkin tab
 const memoryStore = {};
 
 async function storageGet(key){
   try{
-    if(window.storage){
-      const res = await window.storage.get(key,false);
-      storageMode = 'cloud';
-      return res ? res.value : null;
-    }
+    const snap = await getDoc(doc(db, COLLECTION, key));
+    storageMode = 'cloud';
+    return snap.exists() ? snap.data().value : null;
   }catch(e){ /* fall through to local */ }
   try{
     const v = localStorage.getItem('cs_'+key);
@@ -247,10 +263,8 @@ async function storageGet(key){
 async function storageSet(key,value){
   let cloudOk=false, localOk=false;
   try{
-    if(window.storage){
-      await window.storage.set(key,value,false);
-      cloudOk=true;
-    }
+    await setDoc(doc(db, COLLECTION, key), { value, updatedAt: serverTimestamp() });
+    cloudOk=true;
   }catch(e){}
   try{ localStorage.setItem('cs_'+key,value); localOk=true; }catch(e){}
   memoryStore[key]=value;
@@ -259,16 +273,19 @@ async function storageSet(key,value){
   return cloudOk || localOk;
 }
 async function storageDelete(key){
-  try{ if(window.storage) await window.storage.delete(key,false); }catch(e){}
+  try{ await deleteDoc(doc(db, COLLECTION, key)); }catch(e){}
   try{ localStorage.removeItem('cs_'+key); }catch(e){}
   delete memoryStore[key];
 }
 function updateStorageBadge(){
   const el = document.getElementById('storageBadge');
   if(!el) return;
-  if(storageMode==='cloud'){ el.textContent=''; el.style.display='none'; }
+  if(storageMode==='cloud'){
+    el.textContent='已連上雲端資料庫，所有裝置會即時同步同一份報到紀錄。';
+    el.style.display='block'; el.style.color='var(--ok)';
+  }
   else if(storageMode==='local'){
-    el.textContent='目前使用本機瀏覽器儲存，換裝置或清除瀏覽器資料會遺失，建議定期匯出備份。';
+    el.textContent='雲端連線失敗，目前改用本機瀏覽器儲存，其他裝置看不到這份資料，建議定期匯出備份。';
     el.style.display='block'; el.style.color='var(--gold-tag)';
   } else {
     el.textContent='目前無法儲存資料，關閉頁面後資料會消失，請務必先匯出備份！';
@@ -441,7 +458,28 @@ document.getElementById('checkinSearch').addEventListener('input', renderCheckin
 async function renderCheckin(){
   const id = document.getElementById('eventSelectCheckin').value;
   const empty = document.getElementById('checkinEmpty');
+
+  if(checkinUnsubscribe){ checkinUnsubscribe(); checkinUnsubscribe = null; }
+
   if(!id){ empty.style.display='block'; document.getElementById('checkinGrid').innerHTML=''; document.getElementById('summaryBar').innerHTML=''; currentEventCheckin=null; return; }
+
+  try{
+    checkinUnsubscribe = onSnapshot(doc(db, COLLECTION, 'event_data:'+id), (snap)=>{
+      if(!snap.exists()){ currentEventCheckin = null; empty.style.display='block'; return; }
+      currentEventCheckin = JSON.parse(snap.data().value);
+      empty.style.display='none';
+      renderCheckinGridOnly();
+    }, (err)=>{
+      console.error('即時同步失敗，改用單次讀取', err);
+      fallbackLoadCheckin(id);
+    });
+  }catch(e){
+    await fallbackLoadCheckin(id);
+  }
+}
+
+async function fallbackLoadCheckin(id){
+  const empty = document.getElementById('checkinEmpty');
   const ev = await loadEventData(id);
   currentEventCheckin = ev;
   if(!ev){ empty.style.display='block'; return; }
