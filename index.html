@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>活動報到系統</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" onerror="window.__qrLoadFailed=true"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.js" onerror="window.__jsqrLoadFailed=true"></script>
+<style>
+  :root{
+    --paper: #EEF1E9;
+    --paper-raised: #F7F9F3;
+    --ink: #22301F;
+    --ink-soft: #5B6656;
+    --forest: #2F4A38;
+    --forest-deep: #1E3327;
+    --line: #C9D0BE;
+    --blue-tag: #3C5A78; --blue-tag-bg: #DFE7EE;
+    --gold-tag: #8A6416; --gold-tag-bg: #F1E4C4;
+    --purple-tag: #5B4173; --purple-tag-bg: #E9E0EF;
+    --miss: #8C3B2E; --miss-bg: #F3DFD8;
+    --ok: #2F6B4A; --ok-bg: #DCEBE0;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:'Noto Sans TC',sans-serif;line-height:1.6;}
+  .wrap{max-width:1040px;margin:0 auto;padding:36px 24px 80px;}
+  header{margin-bottom:28px;border-bottom:2px solid var(--forest);padding-bottom:16px;}
+  header h1{font-family:'Noto Serif TC',serif;font-weight:700;font-size:1.9rem;margin:0 0 4px;color:var(--forest-deep);}
+  header p{margin:0;color:var(--ink-soft);font-size:0.92rem;}
+
+  .tabs{display:flex;gap:6px;margin-bottom:24px;flex-wrap:wrap;}
+  .tab-btn{
+    font-family:'Noto Sans TC',sans-serif;font-weight:600;font-size:0.9rem;
+    background:transparent;border:1px solid var(--line);color:var(--ink-soft);
+    padding:9px 16px;cursor:pointer;
+  }
+  .tab-btn.active{background:var(--forest);border-color:var(--forest);color:#fff;}
+  .tab-panel{display:none;}
+  .tab-panel.active{display:block;}
+
+  .panel{background:var(--paper-raised);border:1px solid var(--line);padding:24px;margin-bottom:20px;}
+  .panel h2{font-family:'Noto Serif TC',serif;font-size:1.15rem;margin:0 0 4px;color:var(--forest-deep);}
+  .panel .sub{color:var(--ink-soft);font-size:0.87rem;margin:0 0 18px;}
+
+  textarea{width:100%;min-height:110px;resize:vertical;font-family:'Noto Sans TC',sans-serif;
+    border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 12px;font-size:0.95rem;outline:none;}
+  textarea:focus{border-color:var(--forest);}
+  input[type="text"],input[type="date"],select{
+    font-family:'Noto Sans TC',sans-serif;border:1px solid var(--line);background:#fff;color:var(--ink);
+    padding:9px 11px;font-size:0.94rem;outline:none;
+  }
+  input:focus,select:focus{border-color:var(--forest);}
+
+  button{font-family:'Noto Sans TC',sans-serif;font-weight:600;font-size:0.9rem;border:none;cursor:pointer;
+    padding:9px 16px;background:var(--forest);color:#fff;}
+  button:hover{background:var(--forest-deep);}
+  button.ghost{background:transparent;color:var(--miss);border:1px solid var(--miss);padding:5px 10px;font-size:0.78rem;}
+  button.ghost:hover{background:var(--miss-bg);}
+  button.secondary{background:transparent;color:var(--forest);border:1px solid var(--forest);}
+  button.secondary:hover{background:#e4e9dd;}
+
+  .field-row{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:flex-start;}
+  .field-row > *{flex:1 1 160px;}
+  .field-row > button{flex:0 0 auto;}
+
+  .roster-list{margin-top:16px;display:flex;flex-direction:column;gap:8px;max-height:380px;overflow-y:auto;padding-right:4px;}
+  .roster-row{display:flex;align-items:center;justify-content:space-between;background:#fff;border:1px solid var(--line);
+    border-left-width:6px;padding:10px 12px;font-size:0.93rem;}
+  .roster-row .right{display:flex;align-items:center;gap:10px;}
+  .tag{font-size:0.76rem;font-weight:600;padding:3px 9px;}
+  .tag-一般{color:var(--blue-tag);background:var(--blue-tag-bg);}
+  .tag-永久{color:var(--gold-tag);background:var(--gold-tag-bg);}
+  .tag-企業{color:var(--purple-tag);background:var(--purple-tag-bg);}
+  .roster-row.type-一般{border-left-color:var(--blue-tag);}
+  .roster-row.type-永久{border-left-color:var(--gold-tag);}
+  .roster-row.type-企業{border-left-color:var(--purple-tag);}
+
+  .empty-note{color:var(--ink-soft);font-size:0.87rem;padding:12px 0;}
+
+  .event-select-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px;}
+  .event-select-row select{flex:1 1 220px;}
+
+  .summary-bar{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0;font-size:0.88rem;color:var(--ink-soft);}
+  .summary-bar b{color:var(--ink);}
+
+  .checkin-search{width:100%;margin-bottom:14px;padding:11px 14px;font-size:1rem;}
+
+  .checkin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;}
+  .checkin-card{
+    background:#fff;border:1px solid var(--line);border-left-width:6px;padding:12px 14px;
+    cursor:pointer;transition:background .12s ease;
+  }
+  .checkin-card:hover{background:#f2f5ec;}
+  .checkin-card.done{background:var(--ok-bg);border-left-color:var(--ok);}
+  .checkin-card .cname{font-weight:600;font-size:0.98rem;margin-bottom:4px;}
+  .checkin-card .cmeta{font-size:0.78rem;color:var(--ink-soft);display:flex;align-items:center;gap:8px;}
+  .checkin-card .checked-label{color:var(--ok);font-weight:600;}
+
+  .scan-box{margin-bottom:18px;}
+  #scanVideo{width:100%;max-width:360px;border:1px solid var(--line);display:block;}
+  .scan-note{font-size:0.84rem;color:var(--ink-soft);margin-top:8px;}
+  .scan-flash{color:var(--ok);font-weight:600;font-size:0.92rem;margin-top:8px;}
+
+  .ticket-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;margin-top:16px;}
+  .ticket{border:1px dashed var(--line);padding:12px;text-align:center;background:#fff;}
+  .ticket .tname{font-weight:600;margin-top:6px;font-size:0.92rem;}
+  .ticket .tevent{font-size:0.74rem;color:var(--ink-soft);}
+
+  @media print{
+    header,.tabs,.panel:not(.print-area),.no-print{display:none !important;}
+    .print-area{display:block !important;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>活動報到系統</h1>
+    <p>已繳費名冊 + 每場活動報名名單 + 現場報到,一次搞定。</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="roster">已繳費名冊</button>
+    <button class="tab-btn" data-tab="event">活動與報名名單</button>
+    <button class="tab-btn" data-tab="checkin">現場報到</button>
+  </div>
+
+  <!-- TAB 1: ROSTER -->
+  <div class="tab-panel active" id="tab-roster">
+    <div id="storageBadge" style="display:none;background:#fff;border:1px solid var(--line);border-left-width:6px;border-left-color:var(--gold-tag);padding:10px 14px;margin-bottom:16px;font-size:0.85rem;"></div>
+    <div class="panel">
+      <h2>已繳費名冊</h2>
+      <p class="sub">貼上多筆姓名時，每個名字會自動拆開、分別加入名冊。</p>
+      <div class="field-row">
+        <textarea id="nameInput" placeholder="輸入姓名，可一次貼上多人（用空格、逗號或換行分隔）" style="min-height:44px;"></textarea>
+        <select id="typeInput" style="flex:0 0 108px;">
+          <option value="一般">一般</option>
+          <option value="永久">永久</option>
+          <option value="企業">企業</option>
+        </select>
+        <button id="addBtn">加入</button>
+      </div>
+      <div id="rosterList" class="roster-list"></div>
+      <div id="rosterEmpty" class="empty-note">目前名冊是空的，先加入第一位會員吧。</div>
+    </div>
+
+    <div class="panel">
+      <h2>備份</h2>
+      <p class="sub">建議定期匯出備份，換裝置、換瀏覽器時可以用「匯入備份」把資料帶過去。</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <button class="secondary" id="exportBtn">匯出備份（.json）</button>
+        <button class="secondary" id="importBtn">匯入備份</button>
+        <input type="file" id="importFile" accept="application/json" style="display:none;" />
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: EVENT + REGISTRATION -->
+  <div class="tab-panel" id="tab-event">
+    <div class="panel">
+      <h2>建立活動 / 貼上報名名單</h2>
+      <p class="sub">每次辦活動時，把報名者名單貼進來，系統會建立一場新活動。</p>
+      <div class="field-row">
+        <input type="text" id="eventName" placeholder="活動名稱，例如：9月會員大會" />
+        <input type="date" id="eventDate" />
+      </div>
+      <textarea id="registrantInput" placeholder="貼上這次活動的報名名單（用空格、逗號或換行分隔）"></textarea>
+      <button id="createEventBtn" style="margin-top:10px;">建立活動並存入名單</button>
+    </div>
+
+    <div class="panel">
+      <h2>管理現有活動</h2>
+      <div class="event-select-row">
+        <select id="eventSelectManage"></select>
+        <button class="ghost" id="deleteEventBtn">刪除此活動</button>
+      </div>
+      <div id="eventDetailEmpty" class="empty-note">尚未選擇活動。</div>
+      <div id="eventDetail"></div>
+    </div>
+  </div>
+
+  <!-- TAB 3: CHECKIN -->
+  <div class="tab-panel" id="tab-checkin">
+    <div class="panel">
+      <h2>選擇活動</h2>
+      <div class="event-select-row">
+        <select id="eventSelectCheckin"></select>
+        <button class="secondary" id="printTicketsBtn">列印報到證（含QR）</button>
+        <button class="secondary" id="exportCheckinBtn">匯出已報到名單（CSV）</button>
+      </div>
+
+      <div class="scan-box">
+        <button class="secondary" id="toggleScanBtn">開啟鏡頭掃描報到證</button>
+        <div id="scanArea" style="display:none;margin-top:12px;">
+          <video id="scanVideo" autoplay playsinline muted></video>
+          <canvas id="scanCanvas" style="display:none;"></canvas>
+          <div class="scan-note">將報到證上的 QR 對準鏡頭即可自動報到；若無法使用鏡頭，直接在下方搜尋姓名點擊報到即可。</div>
+          <div id="scanFlash" class="scan-flash"></div>
+        </div>
+      </div>
+
+      <input type="text" id="checkinSearch" class="checkin-search" placeholder="搜尋姓名..." />
+      <div id="summaryBar" class="summary-bar"></div>
+      <div id="checkinGrid" class="checkin-grid"></div>
+      <div id="checkinEmpty" class="empty-note">請先在「活動與報名名單」建立活動並貼上名單。</div>
+    </div>
+
+    <div id="printArea" class="panel print-area" style="display:none;">
+      <h2 id="printEventTitle"></h2>
+      <div id="ticketGrid" class="ticket-grid"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const ROSTER_KEY = 'paid_members_roster';
+const EVENTS_INDEX_KEY = 'events_index';
+let roster = [];
+let eventsIndex = []; // [{id,name,date}]
+let currentEventManage = null;
+let currentEventCheckin = null;
+let scanning = false;
+let scanStream = null;
+let lastScanTime = 0;
+let storageMode = 'unknown'; // 'cloud' | 'local' | 'memory'
+const memoryStore = {};
+
+async function storageGet(key){
+  try{
+    if(window.storage){
+      const res = await window.storage.get(key,false);
+      storageMode = 'cloud';
+      return res ? res.value : null;
+    }
+  }catch(e){ /* fall through to local */ }
+  try{
+    const v = localStorage.getItem('cs_'+key);
+    if(storageMode==='unknown') storageMode='local';
+    return v;
+  }catch(e){
+    storageMode = 'memory';
+    return memoryStore[key] || null;
+  }
+}
+async function storageSet(key,value){
+  let cloudOk=false, localOk=false;
+  try{
+    if(window.storage){
+      await window.storage.set(key,value,false);
+      cloudOk=true;
+    }
+  }catch(e){}
+  try{ localStorage.setItem('cs_'+key,value); localOk=true; }catch(e){}
+  memoryStore[key]=value;
+  storageMode = cloudOk ? 'cloud' : (localOk ? 'local' : 'memory');
+  updateStorageBadge();
+  return cloudOk || localOk;
+}
+async function storageDelete(key){
+  try{ if(window.storage) await window.storage.delete(key,false); }catch(e){}
+  try{ localStorage.removeItem('cs_'+key); }catch(e){}
+  delete memoryStore[key];
+}
+function updateStorageBadge(){
+  const el = document.getElementById('storageBadge');
+  if(!el) return;
+  if(storageMode==='cloud'){ el.textContent=''; el.style.display='none'; }
+  else if(storageMode==='local'){
+    el.textContent='目前使用本機瀏覽器儲存，換裝置或清除瀏覽器資料會遺失，建議定期匯出備份。';
+    el.style.display='block'; el.style.color='var(--gold-tag)';
+  } else {
+    el.textContent='目前無法儲存資料，關閉頁面後資料會消失，請務必先匯出備份！';
+    el.style.display='block'; el.style.color='var(--miss)';
+  }
+}
+
+function uid(prefix){ return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2,7); }
+function escapeHtml(str){ const d=document.createElement('div'); d.textContent=str; return d.innerHTML; }
+function normalizeName(str){
+  return str.replace(/\u3000/g,' ').normalize('NFKC').replace(/\s+/g,'').trim().toLowerCase();
+}
+function splitNames(raw){
+  return raw.split(/[\n,、，\t\s]+/).map(s=>s.trim()).filter(s=>s.length>0);
+}
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+    if(btn.dataset.tab === 'checkin') renderCheckin();
+  });
+});
+
+/* ---------- Roster ---------- */
+async function loadRoster(){
+  try{
+    const val = await storageGet(ROSTER_KEY);
+    roster = val ? JSON.parse(val) : [];
+  }catch(e){ roster = []; }
+  renderRoster();
+}
+async function saveRoster(){
+  try{ await storageSet(ROSTER_KEY, JSON.stringify(roster)); }
+  catch(e){ console.error('儲存失敗',e); }
+}
+function renderRoster(){
+  const list = document.getElementById('rosterList');
+  const empty = document.getElementById('rosterEmpty');
+  list.innerHTML = '';
+  if(roster.length===0){ empty.style.display='block'; return; }
+  empty.style.display='none';
+  roster.slice().sort((a,b)=>a.name.localeCompare(b.name,'zh-Hant')).forEach(m=>{
+    const row = document.createElement('div');
+    row.className = 'roster-row type-'+m.type;
+    row.innerHTML = `<span class="name">${escapeHtml(m.name)}</span>
+      <span class="right"><span class="tag tag-${m.type}">${m.type}</span>
+      <button class="ghost" data-id="${m.id}">刪除</button></span>`;
+    list.appendChild(row);
+  });
+  list.querySelectorAll('button.ghost').forEach(b=>{
+    b.addEventListener('click', async ()=>{
+      roster = roster.filter(m=>m.id!==b.dataset.id);
+      await saveRoster(); renderRoster();
+    });
+  });
+}
+function findRosterType(name){
+  const target = normalizeName(name);
+  const m = roster.find(r=>normalizeName(r.name)===target);
+  return m ? m.type : null;
+}
+document.getElementById('addBtn').addEventListener('click', async ()=>{
+  const nameInput = document.getElementById('nameInput');
+  const typeInput = document.getElementById('typeInput');
+  const raw = nameInput.value.trim();
+  if(!raw) return;
+  const type = typeInput.value;
+  splitNames(raw).forEach(name=>{
+    const existing = roster.find(m=>normalizeName(m.name)===normalizeName(name));
+    if(existing) existing.type = type;
+    else roster.push({id:uid('m'), name, type});
+  });
+  await saveRoster(); renderRoster();
+  nameInput.value=''; nameInput.focus();
+});
+document.getElementById('nameInput').addEventListener('keydown', e=>{
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); document.getElementById('addBtn').click(); }
+});
+
+/* ---------- Events ---------- */
+async function loadEventsIndex(){
+  try{
+    const val = await storageGet(EVENTS_INDEX_KEY);
+    eventsIndex = val ? JSON.parse(val) : [];
+  }catch(e){ eventsIndex = []; }
+  renderEventSelects();
+}
+async function saveEventsIndex(){
+  await storageSet(EVENTS_INDEX_KEY, JSON.stringify(eventsIndex));
+}
+async function loadEventData(id){
+  try{
+    const val = await storageGet('event_data:'+id);
+    return val ? JSON.parse(val) : null;
+  }catch(e){ return null; }
+}
+async function saveEventData(ev){
+  await storageSet('event_data:'+ev.id, JSON.stringify(ev));
+}
+
+function renderEventSelects(){
+  const opts = eventsIndex.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))
+    .map(e=>`<option value="${e.id}">${escapeHtml(e.name)}${e.date?'（'+e.date+'）':''}</option>`).join('');
+  const manageSel = document.getElementById('eventSelectManage');
+  const checkinSel = document.getElementById('eventSelectCheckin');
+  const prevManage = manageSel.value, prevCheckin = checkinSel.value;
+  manageSel.innerHTML = opts || '<option value="">（尚無活動）</option>';
+  checkinSel.innerHTML = opts || '<option value="">（尚無活動）</option>';
+  if(eventsIndex.find(e=>e.id===prevManage)) manageSel.value = prevManage;
+  if(eventsIndex.find(e=>e.id===prevCheckin)) checkinSel.value = prevCheckin;
+}
+
+document.getElementById('createEventBtn').addEventListener('click', async ()=>{
+  const nameEl = document.getElementById('eventName');
+  const dateEl = document.getElementById('eventDate');
+  const regEl = document.getElementById('registrantInput');
+  const name = nameEl.value.trim();
+  if(!name){ nameEl.focus(); return; }
+  const registrants = [...new Set(splitNames(regEl.value))];
+  const ev = { id: uid('ev'), name, date: dateEl.value || '', registrants, checkins: {} };
+  eventsIndex.push({id: ev.id, name: ev.name, date: ev.date});
+  await saveEventsIndex();
+  await saveEventData(ev);
+  renderEventSelects();
+  document.getElementById('eventSelectManage').value = ev.id;
+  document.getElementById('eventSelectCheckin').value = ev.id;
+  nameEl.value=''; dateEl.value=''; regEl.value='';
+  await onManageEventChange();
+});
+
+document.getElementById('eventSelectManage').addEventListener('change', onManageEventChange);
+async function onManageEventChange(){
+  const id = document.getElementById('eventSelectManage').value;
+  const empty = document.getElementById('eventDetailEmpty');
+  const detail = document.getElementById('eventDetail');
+  if(!id){ empty.style.display='block'; detail.innerHTML=''; currentEventManage=null; return; }
+  const ev = await loadEventData(id);
+  currentEventManage = ev;
+  if(!ev){ empty.style.display='block'; detail.innerHTML=''; return; }
+  empty.style.display='none';
+  const checkedCount = Object.keys(ev.checkins||{}).length;
+  detail.innerHTML = `
+    <p style="margin:0 0 10px;color:var(--ink-soft);font-size:0.9rem;">
+      報名人數：<b style="color:var(--ink);">${ev.registrants.length}</b>　
+      已報到：<b style="color:var(--ink);">${checkedCount}</b>
+    </p>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+      ${ev.registrants.map(n=>`<span class="tag" style="background:#eee;color:#444;">${escapeHtml(n)}</span>`).join('')}
+    </div>
+  `;
+}
+document.getElementById('deleteEventBtn').addEventListener('click', async ()=>{
+  const id = document.getElementById('eventSelectManage').value;
+  if(!id) return;
+  eventsIndex = eventsIndex.filter(e=>e.id!==id);
+  await saveEventsIndex();
+  try{ await storageDelete('event_data:'+id); }catch(e){}
+  renderEventSelects();
+  await onManageEventChange();
+});
+
+/* ---------- Checkin ---------- */
+document.getElementById('eventSelectCheckin').addEventListener('change', renderCheckin);
+document.getElementById('checkinSearch').addEventListener('input', renderCheckinGridOnly);
+
+async function renderCheckin(){
+  const id = document.getElementById('eventSelectCheckin').value;
+  const empty = document.getElementById('checkinEmpty');
+  if(!id){ empty.style.display='block'; document.getElementById('checkinGrid').innerHTML=''; document.getElementById('summaryBar').innerHTML=''; currentEventCheckin=null; return; }
+  const ev = await loadEventData(id);
+  currentEventCheckin = ev;
+  if(!ev){ empty.style.display='block'; return; }
+  empty.style.display='none';
+  renderCheckinGridOnly();
+}
+
+function renderCheckinGridOnly(){
+  const ev = currentEventCheckin;
+  const grid = document.getElementById('checkinGrid');
+  const summary = document.getElementById('summaryBar');
+  grid.innerHTML = '';
+  if(!ev){ summary.innerHTML=''; return; }
+  const q = normalizeName(document.getElementById('checkinSearch').value || '');
+  const names = ev.registrants.filter(n => !q || normalizeName(n).includes(q));
+
+  names.slice().sort((a,b)=>a.localeCompare(b,'zh-Hant')).forEach(name=>{
+    const done = !!(ev.checkins && ev.checkins[name]);
+    const type = findRosterType(name);
+    const card = document.createElement('div');
+    card.className = 'checkin-card' + (done ? ' done' : '');
+    const tagHtml = type
+      ? `<span class="tag tag-${type}">${type}</span>`
+      : `<span class="tag" style="color:var(--miss);background:var(--miss-bg);">未繳費</span>`;
+    card.innerHTML = `
+      <div class="cname">${escapeHtml(name)}</div>
+      <div class="cmeta">${tagHtml} ${done ? '<span class="checked-label">已報到</span>' : '<span>點擊報到</span>'}</div>
+    `;
+    card.addEventListener('click', ()=>toggleCheckin(name));
+    grid.appendChild(card);
+  });
+
+  const total = ev.registrants.length;
+  const checkedCount = Object.keys(ev.checkins||{}).length;
+  const paidCount = ev.registrants.filter(n=>findRosterType(n)).length;
+  summary.innerHTML = `
+    <span>報名人數：<b>${total}</b></span>
+    <span>已報到：<b>${checkedCount}</b></span>
+    <span>未報到：<b>${total-checkedCount}</b></span>
+    <span>已繳費：<b>${paidCount}</b></span>
+    <span>未繳費：<b>${total-paidCount}</b></span>
+  `;
+}
+
+async function toggleCheckin(name){
+  const ev = currentEventCheckin;
+  if(!ev) return;
+  ev.checkins = ev.checkins || {};
+  if(ev.checkins[name]) delete ev.checkins[name];
+  else ev.checkins[name] = new Date().toISOString();
+  await saveEventData(ev);
+  renderCheckinGridOnly();
+}
+
+/* ---------- Ticket printing (QR) ---------- */
+document.getElementById('printTicketsBtn').addEventListener('click', async ()=>{
+  const ev = currentEventCheckin;
+  if(!ev || ev.registrants.length===0){ alert('請先選擇一個有報名名單的活動'); return; }
+  const qrAvailable = (typeof QRCode !== 'undefined') && !window.__qrLoadFailed;
+  const printArea = document.getElementById('printArea');
+  const ticketGrid = document.getElementById('ticketGrid');
+  document.getElementById('printEventTitle').textContent = ev.name + (ev.date ? '（'+ev.date+'）' : '') + ' 報到證'
+    + (qrAvailable ? '' : '（此裝置無法產生QR，僅列印姓名，請改用搜尋姓名報到）');
+  ticketGrid.innerHTML = '';
+  ev.registrants.forEach(name=>{
+    const cell = document.createElement('div');
+    cell.className = 'ticket';
+    if(qrAvailable){
+      const qrDiv = document.createElement('div');
+      cell.appendChild(qrDiv);
+      try{
+        new QRCode(qrDiv, { text: ev.id + '|' + name, width: 96, height: 96 });
+      }catch(e){
+        qrDiv.textContent = '(QR產生失敗)';
+        qrDiv.style.fontSize = '0.7rem';
+        qrDiv.style.color = '#999';
+      }
+    } else {
+      const placeholder = document.createElement('div');
+      placeholder.style.cssText = 'width:96px;height:96px;margin:0 auto;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:#999;';
+      placeholder.textContent = '無QR';
+      cell.appendChild(placeholder);
+    }
+    const tname = document.createElement('div');
+    tname.className = 'tname';
+    tname.textContent = name;
+    cell.appendChild(tname);
+    const tevent = document.createElement('div');
+    tevent.className = 'tevent';
+    tevent.textContent = ev.name;
+    cell.appendChild(tevent);
+    ticketGrid.appendChild(cell);
+  });
+  printArea.style.display = 'block';
+  if(!qrAvailable){
+    alert('此瀏覽器無法載入QR圖庫，報到證只會印出姓名，不含QR碼；掃描報到功能也會停用，請用搜尋姓名報到。');
+  }
+  setTimeout(()=>{ window.print(); }, 300);
+});
+
+/* ---------- Camera scan ---------- */
+document.getElementById('toggleScanBtn').addEventListener('click', async ()=>{
+  const area = document.getElementById('scanArea');
+  if(scanning){ stopScan(); return; }
+  if(!currentEventCheckin){ alert('請先選擇活動'); return; }
+  if(typeof jsQR === 'undefined' || window.__jsqrLoadFailed){
+    alert('此瀏覽器無法載入掃描功能所需的程式庫，請改用下方搜尋姓名報到。');
+    return;
+  }
+  area.style.display = 'block';
+  try{
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const video = document.getElementById('scanVideo');
+    video.srcObject = scanStream;
+    scanning = true;
+    document.getElementById('toggleScanBtn').textContent = '關閉鏡頭';
+    requestAnimationFrame(scanLoop);
+  }catch(e){
+    document.getElementById('scanFlash').textContent = '無法開啟鏡頭，請改用下方搜尋姓名報到。';
+    document.getElementById('scanFlash').style.color = 'var(--miss)';
+  }
+});
+function stopScan(){
+  scanning = false;
+  if(scanStream){ scanStream.getTracks().forEach(t=>t.stop()); scanStream = null; }
+  document.getElementById('scanArea').style.display='none';
+  document.getElementById('toggleScanBtn').textContent = '開啟鏡頭掃描報到證';
+}
+function scanLoop(){
+  if(!scanning) return;
+  const video = document.getElementById('scanVideo');
+  const canvas = document.getElementById('scanCanvas');
+  if(video.readyState === video.HAVE_ENOUGH_DATA){
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video,0,0,canvas.width,canvas.height);
+    const imgData = ctx.getImageData(0,0,canvas.width,canvas.height);
+    const code = jsQR(imgData.data, imgData.width, imgData.height);
+    if(code && code.data && Date.now()-lastScanTime > 1500){
+      handleScanResult(code.data);
+      lastScanTime = Date.now();
+    }
+  }
+  requestAnimationFrame(scanLoop);
+}
+async function handleScanResult(text){
+  const parts = text.split('|');
+  if(parts.length < 2){ return; }
+  const [evId, name] = [parts[0], parts.slice(1).join('|')];
+  const flash = document.getElementById('scanFlash');
+  if(!currentEventCheckin || evId !== currentEventCheckin.id){
+    flash.style.color = 'var(--miss)';
+    flash.textContent = '這張報到證不屬於目前選擇的活動';
+    return;
+  }
+  const ev = currentEventCheckin;
+  const match = ev.registrants.find(n=>normalizeName(n)===normalizeName(name));
+  if(!match){
+    flash.style.color = 'var(--miss)';
+    flash.textContent = `找不到「${name}」在報名名單中`;
+    return;
+  }
+  ev.checkins = ev.checkins || {};
+  ev.checkins[match] = new Date().toISOString();
+  await saveEventData(ev);
+  flash.style.color = 'var(--ok)';
+  flash.textContent = `✓ ${match} 已報到`;
+  renderCheckinGridOnly();
+}
+
+/* ---------- Export / Import backup ---------- */
+document.getElementById('exportBtn').addEventListener('click', async ()=>{
+  const allEvents = {};
+  for(const e of eventsIndex){
+    const data = await loadEventData(e.id);
+    if(data) allEvents[e.id] = data;
+  }
+  const backup = { roster, eventsIndex, events: allEvents, exportedAt: new Date().toISOString() };
+  const blob = new Blob([JSON.stringify(backup,null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '報到系統備份_' + new Date().toISOString().slice(0,10) + '.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById('importBtn').addEventListener('click', ()=>{
+  document.getElementById('importFile').click();
+});
+document.getElementById('importFile').addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = async (evt)=>{
+    try{
+      const backup = JSON.parse(evt.target.result);
+      if(!confirm('匯入備份會覆蓋目前的名冊與活動資料，確定要繼續嗎？')) return;
+      roster = backup.roster || [];
+      eventsIndex = backup.eventsIndex || [];
+      await saveRoster();
+      await saveEventsIndex();
+      const events = backup.events || {};
+      for(const id in events){
+        await storageSet('event_data:'+id, JSON.stringify(events[id]));
+      }
+      renderRoster();
+      renderEventSelects();
+      await onManageEventChange();
+      await renderCheckin();
+      alert('匯入完成！');
+    }catch(err){
+      alert('匯入失敗，檔案格式不正確。');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+/* ---------- Export checked-in list (CSV, for TTQS proof) ---------- */
+document.getElementById('exportCheckinBtn').addEventListener('click', ()=>{
+  const ev = currentEventCheckin;
+  if(!ev){ alert('請先選擇活動'); return; }
+  const checkins = ev.checkins || {};
+  const names = Object.keys(checkins).sort((a,b)=>checkins[a].localeCompare(checkins[b]));
+  if(names.length === 0){ alert('這場活動目前還沒有人報到，沒有資料可以匯出。'); return; }
+
+  const rows = [['活動名稱','活動日期','姓名','會員類別','報到時間']];
+  names.forEach(name=>{
+    const type = findRosterType(name) || '未繳費';
+    const ts = checkins[name];
+    const d = new Date(ts);
+    const tsDisplay = isNaN(d.getTime()) ? ts : d.toLocaleString('zh-TW', { hour12:false });
+    rows.push([ev.name, ev.date || '', name, type, tsDisplay]);
+  });
+
+  const csv = '\uFEFF' + rows.map(r =>
+    r.map(cell => {
+      const s = String(cell);
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+    }).join(',')
+  ).join('\r\n');
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = ev.name + '_已報到名單_' + new Date().toISOString().slice(0,10) + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+/* ---------- Init ---------- */
+(async function init(){
+  await loadRoster();
+  await loadEventsIndex();
+  await onManageEventChange();
+  await renderCheckin();
+  updateStorageBadge();
+})();
+</script>
+</body>
+</html>
