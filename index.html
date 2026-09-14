@@ -10155,7 +10155,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   textarea{width:100%;min-height:110px;resize:vertical;font-family:'Noto Sans TC',sans-serif;
     border:1px solid var(--line);background:#fff;color:var(--ink);padding:10px 12px;font-size:0.95rem;outline:none;}
   textarea:focus{border-color:var(--forest);}
-  input[type="text"],input[type="date"],select{
+  input[type="text"],input[type="date"],input[type="email"],input[type="password"],select{
     font-family:'Noto Sans TC',sans-serif;border:1px solid var(--line);background:#fff;color:var(--ink);
     padding:9px 11px;font-size:0.94rem;outline:none;
   }
@@ -10235,10 +10235,28 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 </style>
 </head>
 <body>
-<div class="wrap">
+
+<div id="loginOverlay" style="display:none;position:fixed;inset:0;background:var(--paper);z-index:999;align-items:center;justify-content:center;">
+  <div style="max-width:360px;width:100%;padding:32px 28px;background:var(--paper-raised);border:1px solid var(--line);">
+    <h2 id="loginTitle" style="font-family:'Noto Serif TC',serif;color:var(--forest-deep);margin:0 0 6px;font-size:1.3rem;">工作人員登入</h2>
+    <p style="color:var(--ink-soft);font-size:0.85rem;margin:0 0 20px;">此系統含真實會員資料，請先登入才能使用。</p>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <input type="email" id="loginEmail" placeholder="帳號 (email)" autocomplete="username" style="width:100%;" />
+      <input type="password" id="loginPassword" placeholder="密碼（至少6碼）" autocomplete="current-password" style="width:100%;" />
+      <button id="loginSubmitBtn" style="width:100%;">登入</button>
+      <div id="loginError" style="color:var(--miss);font-size:0.82rem;display:none;"></div>
+      <div id="loginLoading" style="color:var(--ink-soft);font-size:0.82rem;display:none;">正在連線⋯</div>
+      <div style="text-align:center;margin-top:6px;">
+        <a href="#" id="toggleRegisterLink" style="font-size:0.8rem;color:var(--forest);text-decoration:underline;">第一次使用？點此建立工作人員帳號</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap" id="mainApp" style="display:none;">
   <header>
     <h1>活動報到系統</h1>
-    <p>已繳費名冊 + 每場活動報名名單 + 現場報到,一次搞定。</p>
+    <p>已繳費名冊 + 每場活動報名名單 + 現場報到,一次搞定。　<button class="ghost" id="logoutBtn" style="font-size:0.75rem;padding:3px 9px;">登出</button></p>
   </header>
 
   <div class="tabs">
@@ -10343,16 +10361,22 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 // 只會自動退回本機儲存繼續運作。
 let db = null, fsDoc = null, fsGetDoc = null, fsSetDoc = null, fsDeleteDoc = null, fsOnSnapshot = null, fsServerTimestamp = null;
 let firebaseReady = false;
+let auth = null, fbSignIn = null, fbSignOut = null, fbOnAuthChanged = null, fbCreateUser = null;
+let currentUser = null;
 
 async function initFirebase(){
   try{
-    const [{ initializeApp }, firestoreMod] = await Promise.all([
+    const [{ initializeApp }, firestoreMod, authMod] = await Promise.all([
       import("https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js"),
       import("https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js"),
+      import("https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js"),
     ]);
     const {
       getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, serverTimestamp
     } = firestoreMod;
+    const {
+      getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged
+    } = authMod;
 
     const firebaseConfig = {
       apiKey: "AIzaSyAJe7_J_21JnUN2v65doiu2JVwVUMG6wEM",
@@ -10366,6 +10390,13 @@ async function initFirebase(){
     db = getFirestore(fbApp);
     fsDoc = doc; fsGetDoc = getDoc; fsSetDoc = setDoc; fsDeleteDoc = deleteDoc;
     fsOnSnapshot = onSnapshot; fsServerTimestamp = serverTimestamp;
+
+    auth = getAuth(fbApp);
+    fbSignIn = signInWithEmailAndPassword;
+    fbCreateUser = createUserWithEmailAndPassword;
+    fbSignOut = signOut;
+    fbOnAuthChanged = onAuthStateChanged;
+
     firebaseReady = true;
   }catch(e){
     console.error('Firebase 載入失敗，改用本機儲存', e);
@@ -10939,15 +10970,97 @@ document.getElementById('exportCheckinBtn').addEventListener('click', ()=>{
   URL.revokeObjectURL(url);
 });
 
-/* ---------- Init ---------- */
-(async function init(){
-  await initFirebase(); // 就算這裡失敗，上面所有按鈕的事件監聽早就綁定好了，不受影響
+/* ---------- Auth ---------- */
+function showLogin(){
+  document.getElementById('loginOverlay').style.display = 'flex';
+  document.getElementById('mainApp').style.display = 'none';
+}
+function showApp(){
+  document.getElementById('loginOverlay').style.display = 'none';
+  document.getElementById('mainApp').style.display = 'block';
+}
+
+let registerMode = false;
+document.getElementById('toggleRegisterLink').addEventListener('click', (e)=>{
+  e.preventDefault();
+  registerMode = !registerMode;
+  document.getElementById('loginTitle').textContent = registerMode ? '建立工作人員帳號' : '工作人員登入';
+  document.getElementById('loginSubmitBtn').textContent = registerMode ? '建立帳號並登入' : '登入';
+  document.getElementById('toggleRegisterLink').textContent = registerMode ? '已有帳號？點此改為登入' : '第一次使用？點此建立工作人員帳號';
+  document.getElementById('loginError').style.display = 'none';
+});
+
+document.getElementById('loginSubmitBtn').addEventListener('click', async ()=>{
+  const email = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  const errEl = document.getElementById('loginError');
+  const loadingEl = document.getElementById('loginLoading');
+  errEl.style.display = 'none';
+  if(!email || !password){ errEl.textContent = '請輸入帳號與密碼'; errEl.style.display = 'block'; return; }
+  if(registerMode && password.length < 6){ errEl.textContent = '密碼至少需要6個字元'; errEl.style.display = 'block'; return; }
+  loadingEl.style.display = 'block';
+  try{
+    if(registerMode){
+      await fbCreateUser(auth, email, password);
+    } else {
+      await fbSignIn(auth, email, password);
+    }
+    // 成功後 onAuthStateChanged 會自動處理畫面切換
+  }catch(e){
+    let msg = registerMode ? '建立帳號失敗。' : '登入失敗，請確認帳號密碼是否正確。';
+    if(e && e.code === 'auth/email-already-in-use') msg = '這個帳號已經建立過了，請改用登入。';
+    if(e && e.code === 'auth/weak-password') msg = '密碼強度不夠，至少需要6個字元。';
+    if(e && e.code === 'auth/invalid-email') msg = '帳號格式不正確，請確認是有效的 email 格式。';
+    if(e && e.code === 'auth/too-many-requests') msg = '嘗試次數過多，請稍後再試。';
+    errEl.textContent = msg;
+    errEl.style.display = 'block';
+  }finally{
+    loadingEl.style.display = 'none';
+  }
+});
+document.getElementById('loginPassword').addEventListener('keydown', e=>{
+  if(e.key === 'Enter') document.getElementById('loginSubmitBtn').click();
+});
+
+document.getElementById('logoutBtn').addEventListener('click', async ()=>{
+  if(!confirm('確定要登出嗎？')) return;
+  if(checkinUnsubscribe){ checkinUnsubscribe(); checkinUnsubscribe = null; }
+  try{ await fbSignOut(auth); }catch(e){}
+  showLogin();
+});
+
+let appStarted = false;
+async function startApp(){
+  if(appStarted) return;
+  appStarted = true;
   await loadRoster();
   await loadEventsIndex();
   await onManageEventChange();
   await renderCheckin();
   updateStorageBadge();
+}
+
+/* ---------- Init ---------- */
+(async function init(){
+  await initFirebase(); // 就算這裡失敗，上面所有按鈕的事件監聽早就綁定好了，不受影響
+
+  if(firebaseReady && auth){
+    fbOnAuthChanged(auth, (user)=>{
+      currentUser = user;
+      if(user){
+        showApp();
+        startApp();
+      } else {
+        showLogin();
+      }
+    });
+  } else {
+    // Firebase 完全連不上時，不強制登入，直接以本機模式繼續運作
+    showApp();
+    await startApp();
+  }
 })();
+
 </script>
 </body>
 </html>
