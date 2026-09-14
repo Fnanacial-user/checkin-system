@@ -10199,7 +10199,15 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 
   .checkin-search{width:100%;margin-bottom:14px;padding:11px 14px;font-size:1rem;}
 
-  .checkin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;}
+  .checkin-groups{display:flex;flex-direction:column;gap:6px;}
+  .checkin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-bottom:20px;}
+  .checkin-group-header{
+    font-family:'Noto Serif TC',serif;font-weight:700;font-size:1rem;color:var(--forest-deep);
+    border-bottom:2px solid var(--forest);padding-bottom:6px;margin:14px 0 10px;
+    display:flex;align-items:baseline;gap:8px;
+  }
+  .checkin-group-header:first-child{margin-top:0;}
+  .checkin-group-count{font-family:'Noto Sans TC',sans-serif;font-weight:400;font-size:0.82rem;color:var(--ink-soft);}
   .checkin-card{
     background:#fff;border:1px solid var(--line);border-left-width:6px;padding:12px 14px;
     cursor:pointer;transition:background .12s ease;position:relative;
@@ -10340,7 +10348,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 
       <input type="text" id="checkinSearch" class="checkin-search" placeholder="搜尋姓名..." />
       <div id="summaryBar" class="summary-bar"></div>
-      <div id="checkinGrid" class="checkin-grid"></div>
+      <div id="checkinGrid" class="checkin-groups"></div>
       <div id="checkinEmpty" class="empty-note">請先在「活動與報名名單」建立活動並貼上名單。</div>
     </div>
 
@@ -10686,6 +10694,41 @@ async function fallbackLoadCheckin(id){
   renderCheckinGridOnly();
 }
 
+const CHECKIN_GROUP_ORDER = ['理監事', '榮譽顧問／榮譽理事', '永久', '企業', '一般', '非會員'];
+
+function buildCheckinCard(name, ev){
+  const done = !!(ev.checkins && ev.checkins[name]);
+  const type = findRosterType(name);
+  const card = document.createElement('div');
+  card.className = 'checkin-card' + (done ? ' done' : '');
+  let tagHtml;
+  if(type){
+    tagHtml = `<span class="tag tag-${type}">${type}</span>`;
+  } else {
+    const priorCount = nonMemberHistory[normalizeName(name)] || 0;
+    if(priorCount === 0){
+      tagHtml = `<span class="tag" style="color:var(--slate-tag);background:var(--slate-tag-bg);">非會員．首次免費</span>`;
+    } else {
+      tagHtml = `<span class="tag" style="color:var(--miss);background:var(--miss-bg);">非會員．第${priorCount+1}次．需收費</span>`;
+    }
+  }
+  card.innerHTML = `
+    <div class="cname">${escapeHtml(name)}</div>
+    <div class="cmeta">${tagHtml} ${done ? '<span class="checked-label">已報到</span>' : '<span>點擊報到</span>'}</div>
+    ${done ? '<button type="button" class="checkin-cancel-btn" title="取消報到">✕</button>' : ''}
+  `;
+  if(done){
+    const cancelBtn = card.querySelector('.checkin-cancel-btn');
+    cancelBtn.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      if(confirm(`確定要取消「${name}」的報到嗎?`)) cancelCheckin(name);
+    });
+  } else {
+    card.addEventListener('click', ()=>checkIn(name));
+  }
+  return card;
+}
+
 function renderCheckinGridOnly(){
   const ev = currentEventCheckin;
   const grid = document.getElementById('checkinGrid');
@@ -10695,37 +10738,30 @@ function renderCheckinGridOnly(){
   const q = normalizeName(document.getElementById('checkinSearch').value || '');
   const names = ev.registrants.filter(n => !q || normalizeName(n).includes(q));
 
-  names.slice().sort((a,b)=>a.localeCompare(b,'zh-Hant')).forEach(name=>{
-    const done = !!(ev.checkins && ev.checkins[name]);
-    const type = findRosterType(name);
-    const card = document.createElement('div');
-    card.className = 'checkin-card' + (done ? ' done' : '');
-    let tagHtml;
-    if(type){
-      tagHtml = `<span class="tag tag-${type}">${type}</span>`;
-    } else {
-      const priorCount = nonMemberHistory[normalizeName(name)] || 0;
-      if(priorCount === 0){
-        tagHtml = `<span class="tag" style="color:var(--slate-tag);background:var(--slate-tag-bg);">非會員．首次免費</span>`;
-      } else {
-        tagHtml = `<span class="tag" style="color:var(--miss);background:var(--miss-bg);">非會員．第${priorCount+1}次．需收費</span>`;
-      }
-    }
-    card.innerHTML = `
-      <div class="cname">${escapeHtml(name)}</div>
-      <div class="cmeta">${tagHtml} ${done ? '<span class="checked-label">已報到</span>' : '<span>點擊報到</span>'}</div>
-      ${done ? '<button type="button" class="checkin-cancel-btn" title="取消報到">✕</button>' : ''}
-    `;
-    if(done){
-      const cancelBtn = card.querySelector('.checkin-cancel-btn');
-      cancelBtn.addEventListener('click', (e)=>{
-        e.stopPropagation();
-        if(confirm(`確定要取消「${name}」的報到嗎?`)) cancelCheckin(name);
-      });
-    } else {
-      card.addEventListener('click', ()=>checkIn(name));
-    }
-    grid.appendChild(card);
+  const groups = {};
+  CHECKIN_GROUP_ORDER.forEach(g => groups[g] = []);
+  names.forEach(name=>{
+    const type = findRosterType(name) || '非會員';
+    if(!groups[type]) groups[type] = []; // 保險：萬一有未預期的類別也不會漏掉
+    groups[type].push(name);
+  });
+
+  CHECKIN_GROUP_ORDER.concat(Object.keys(groups).filter(g=>!CHECKIN_GROUP_ORDER.includes(g))).forEach(groupName=>{
+    const groupNames = groups[groupName];
+    if(!groupNames || groupNames.length === 0) return;
+
+    const header = document.createElement('div');
+    header.className = 'checkin-group-header';
+    const doneInGroup = groupNames.filter(n => ev.checkins && ev.checkins[n]).length;
+    header.innerHTML = `${escapeHtml(groupName)}　<span class="checkin-group-count">${doneInGroup}／${groupNames.length} 已報到</span>`;
+    grid.appendChild(header);
+
+    const subGrid = document.createElement('div');
+    subGrid.className = 'checkin-grid';
+    groupNames.slice().sort((a,b)=>a.localeCompare(b,'zh-Hant')).forEach(name=>{
+      subGrid.appendChild(buildCheckinCard(name, ev));
+    });
+    grid.appendChild(subGrid);
   });
 
   const total = ev.registrants.length;
