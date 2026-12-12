@@ -10304,6 +10304,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
       <div id="rosterList" class="roster-list"></div>
       <div id="rosterEmpty" class="empty-note">目前名冊是空的，先加入第一位會員吧。</div>
     </div>
+    <details class="panel" id="auditPanel" style="margin-top:16px;">
+      <summary style="cursor:pointer;font-weight:600;">異動紀錄（誰在什麼時候改了什麼）</summary>
+      <div id="auditList" style="margin-top:10px;"></div>
+    </details>
 
     <div class="panel">
       <h2>備份</h2>
@@ -10523,6 +10527,30 @@ async function loadRoster(){
   }catch(e){ roster = []; }
   renderRoster();
 }
+/* ---------- 異動紀錄 ---------- */
+const AUDIT_KEY = 'audit_log';
+async function logAudit(action, detail){
+  try{
+    let arr = [];
+    try{ const v = await storageGet(AUDIT_KEY); arr = v ? JSON.parse(v) : []; }catch(e){}
+    arr.unshift({t: new Date().toISOString(), who: (currentUser && currentUser.email) || '本機使用', action, detail});
+    if(arr.length > 1000) arr.length = 1000;
+    await storageSet(AUDIT_KEY, JSON.stringify(arr));
+    renderAudit();
+  }catch(e){ console.error('異動紀錄寫入失敗', e); }
+}
+async function renderAudit(){
+  const box = document.getElementById('auditList');
+  if(!box) return;
+  let arr = [];
+  try{ const v = await storageGet(AUDIT_KEY); arr = v ? JSON.parse(v) : []; }catch(e){}
+  if(arr.length===0){ box.innerHTML = '<div class="empty-note" style="display:block;">目前還沒有異動紀錄。</div>'; return; }
+  box.innerHTML = arr.slice(0,200).map(r=>{
+    const d = new Date(r.t);
+    const ts = isNaN(d.getTime()) ? r.t : d.toLocaleString('zh-TW',{hour12:false});
+    return `<div style="padding:6px 0;border-bottom:1px solid var(--line);font-size:0.85rem;"><span style="color:#777;">${escapeHtml(ts)}</span>　<b>${escapeHtml(r.who)}</b>　${escapeHtml(r.action)}：${escapeHtml(r.detail)}</div>`;
+  }).join('');
+}
 async function saveRoster(){
   try{ await storageSet(ROSTER_KEY, JSON.stringify(roster)); }
   catch(e){ console.error('儲存失敗',e); }
@@ -10544,8 +10572,10 @@ function renderRoster(){
   });
   list.querySelectorAll('button.ghost').forEach(b=>{
     b.addEventListener('click', async ()=>{
+      const gone = roster.find(m=>m.id===b.dataset.id);
       roster = roster.filter(m=>m.id!==b.dataset.id);
       await saveRoster(); renderRoster();
+      if(gone) logAudit('刪除會員', `${gone.name}（${gone.type}）`);
     });
   });
 }
@@ -10589,12 +10619,15 @@ document.getElementById('addBtn').addEventListener('click', async ()=>{
   const raw = nameInput.value.trim();
   if(!raw) return;
   const type = typeInput.value;
+  const added = [], changed = [];
   splitNames(raw).forEach(name=>{
     const existing = roster.find(m=>normalizeName(m.name)===normalizeName(name));
-    if(existing) existing.type = type;
-    else roster.push({id:uid('m'), name, type});
+    if(existing){ if(existing.type!==type) changed.push(`${existing.name}（${existing.type}→${type}）`); existing.type = type; }
+    else { roster.push({id:uid('m'), name, type}); added.push(name); }
   });
   await saveRoster(); renderRoster();
+  if(added.length) logAudit('新增會員', `${type}：${added.join('、')}`);
+  if(changed.length) logAudit('修改類別', changed.join('、'));
   nameInput.value=''; nameInput.focus();
 });
 document.getElementById('nameInput').addEventListener('keydown', e=>{
@@ -10646,6 +10679,7 @@ document.getElementById('createEventBtn').addEventListener('click', async ()=>{
   eventsIndex.push({id: ev.id, name: ev.name, date: ev.date});
   await saveEventsIndex();
   await saveEventData(ev);
+  logAudit('建立活動', `${ev.name}（${ev.date||'未填日期'}），報名 ${registrants.length} 人`);
   renderEventSelects();
   document.getElementById('eventSelectManage').value = ev.id;
   document.getElementById('eventSelectCheckin').value = ev.id;
@@ -10677,7 +10711,9 @@ async function onManageEventChange(){
 document.getElementById('deleteEventBtn').addEventListener('click', async ()=>{
   const id = document.getElementById('eventSelectManage').value;
   if(!id) return;
+  const delEv = eventsIndex.find(e=>e.id===id);
   eventsIndex = eventsIndex.filter(e=>e.id!==id);
+  if(delEv) logAudit('刪除活動', `${delEv.name}（${delEv.date||''}）`);
   await saveEventsIndex();
   try{ await storageDelete('event_data:'+id); }catch(e){}
   renderEventSelects();
@@ -10881,6 +10917,7 @@ async function cancelCheckin(name){
   if(!ev.checkins || !ev.checkins[name]) return;
   delete ev.checkins[name];
   await saveEventData(ev);
+  logAudit('取消報到', `${ev.name}：${name}`);
   renderCheckinGridOnly();
 }
 
@@ -11035,6 +11072,7 @@ document.getElementById('importFile').addEventListener('change', (e)=>{
       eventsIndex = backup.eventsIndex || [];
       await saveRoster();
       await saveEventsIndex();
+      logAudit('匯入備份', `名冊 ${roster.length} 人、活動 ${eventsIndex.length} 場`);
       const events = backup.events || {};
       for(const id in events){
         await storageSet('event_data:'+id, JSON.stringify(events[id]));
@@ -11137,6 +11175,7 @@ async function startApp(){
   if(appStarted) return;
   appStarted = true;
   await loadRoster();
+  renderAudit();
   await loadEventsIndex();
   await onManageEventChange();
   await renderCheckin();
