@@ -10294,6 +10294,10 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         </select>
         <button id="addBtn">加入</button>
       </div>
+      <div style="margin:14px 0 8px;">
+        <input id="rosterSearch" type="search" placeholder="🔍 查詢姓名（會員類別、參加過哪些活動）" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);font-size:0.95rem;">
+      </div>
+      <div id="searchResult" style="display:none;background:#fff;border:1px solid var(--line);border-left:6px solid var(--forest);padding:10px 14px;margin-bottom:10px;font-size:0.9rem;line-height:1.7;"></div>
       <div id="rosterList" class="roster-list"></div>
       <div id="rosterEmpty" class="empty-note">目前名冊是空的，先加入第一位會員吧。</div>
     </div>
@@ -10526,7 +10530,8 @@ function renderRoster(){
   list.innerHTML = '';
   if(roster.length===0){ empty.style.display='block'; return; }
   empty.style.display='none';
-  roster.slice().sort((a,b)=>a.name.localeCompare(b.name,'zh-Hant')).forEach(m=>{
+  const sq = normalizeName((document.getElementById('rosterSearch')||{}).value || '');
+  roster.filter(m=>!sq || normalizeName(m.name).includes(sq)).sort((a,b)=>a.name.localeCompare(b.name,'zh-Hant')).forEach(m=>{
     const row = document.createElement('div');
     row.className = 'roster-row type-'+m.type;
     row.innerHTML = `<span class="name">${escapeHtml(m.name)}</span>
@@ -10541,6 +10546,35 @@ function renderRoster(){
     });
   });
 }
+let searchSeq = 0;
+async function runSearch(){
+  const box = document.getElementById('searchResult');
+  const raw = document.getElementById('rosterSearch').value;
+  const q = normalizeName(raw);
+  renderRoster();
+  if(!q){ box.style.display='none'; return; }
+  const seq = ++searchSeq;
+  const type = findRosterType(raw);
+  const attended = [], registered = [];
+  for(const e of eventsIndex.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||''))){
+    const data = await loadEventData(e.id);
+    if(!data) continue;
+    const reg = (data.registrants||[]).find(n=>normalizeName(n)===q);
+    if(reg) registered.push(e);
+    const ck = Object.keys(data.checkins||{}).find(n=>normalizeName(n)===q);
+    if(ck) attended.push(e);
+  }
+  if(seq !== searchSeq) return; // 已有更新的查詢
+  const fmt = a => a.length ? a.map(e=>`${escapeHtml(e.name)}（${escapeHtml(e.date||'')}）`).join('、') : '無';
+  const status = type
+    ? `<b>${escapeHtml(raw.trim())}</b>　<span class="tag tag-${type}">${type}</span>`
+    : `<b>${escapeHtml(raw.trim())}</b>　<span class="tag" style="background:#e5e7e0;color:#555;">不在會員名冊（非會員）</span>`;
+  const note = (!type && attended.length>=1) ? `<div style="color:#b3261e;">已實際報到 ${attended.length} 次，再參加需收費</div>` : '';
+  box.innerHTML = `${status}<div>報名過：${fmt(registered)}</div><div>實際報到：${fmt(attended)}</div>${note}`;
+  box.style.display='block';
+}
+document.getElementById('rosterSearch').addEventListener('input', runSearch);
+document.getElementById('rosterSearch').addEventListener('keydown', e=>{ if(e.key==='Enter') e.preventDefault(); });
 function findRosterType(name){
   const target = normalizeName(name);
   const m = roster.find(r=>normalizeName(r.name)===target);
@@ -10561,6 +10595,7 @@ document.getElementById('addBtn').addEventListener('click', async ()=>{
   nameInput.value=''; nameInput.focus();
 });
 document.getElementById('nameInput').addEventListener('keydown', e=>{
+  if(e.isComposing || e.keyCode === 229) return; // 注音/拼音選字中的 Enter 不送出
   if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); document.getElementById('addBtn').click(); }
 });
 
