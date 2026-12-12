@@ -10181,6 +10181,8 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
   .tag-一般{color:var(--blue-tag);background:var(--blue-tag-bg);}
   .tag-永久{color:var(--gold-tag);background:var(--gold-tag-bg);}
   .tag-企業{color:var(--purple-tag);background:var(--purple-tag-bg);}
+  .tag-EMBA{color:var(--slate-tag);background:var(--slate-tag-bg);}
+  .roster-row.type-EMBA{border-left-color:var(--slate-tag);}
   .tag-理監事{color:var(--teal-tag);background:var(--teal-tag-bg);}
   .tag-榮譽顧問／榮譽理事{color:var(--rose-tag);background:var(--rose-tag-bg);}
   .roster-row.type-一般{border-left-color:var(--blue-tag);}
@@ -10291,6 +10293,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
           <option value="企業">企業</option>
           <option value="理監事">理監事</option>
           <option value="榮譽顧問／榮譽理事">榮譽顧問／榮譽理事</option>
+          <option value="EMBA">EMBA（非會員，首次免費）</option>
         </select>
         <button id="addBtn">加入</button>
       </div>
@@ -10568,8 +10571,8 @@ async function runSearch(){
   const fmt = a => a.length ? a.map(e=>`${escapeHtml(e.name)}（${escapeHtml(e.date||'')}）`).join('、') : '無';
   const status = type
     ? `<b>${escapeHtml(raw.trim())}</b>　<span class="tag tag-${type}">${type}</span>`
-    : `<b>${escapeHtml(raw.trim())}</b>　<span class="tag" style="background:#e5e7e0;color:#555;">不在會員名冊（非會員）</span>`;
-  const note = (!type && attended.length>=1) ? `<div style="color:#b3261e;">已實際報到 ${attended.length} 次，再參加需收費</div>` : '';
+    : `<b>${escapeHtml(raw.trim())}</b>　<span class="tag" style="background:#e5e7e0;color:#555;">名冊無紀錄</span>`;
+  const note = !type ? `<div style="color:#b3261e;">名冊無紀錄，需確認是否已繳費或漏登</div>` : (type==='EMBA' && attended.length>=1 ? `<div style="color:#b3261e;">已實際報到 ${attended.length} 次，再參加需收費</div>` : '');
   box.innerHTML = `${status}<div>報名過：${fmt(registered)}</div><div>實際報到：${fmt(attended)}</div>${note}`;
   box.style.display='block';
 }
@@ -10738,24 +10741,31 @@ async function fallbackLoadCheckin(id){
   renderCheckinGridOnly();
 }
 
-const CHECKIN_GROUP_ORDER = ['理監事', '榮譽顧問／榮譽理事', '永久', '企業', '一般', '非會員'];
+const CHECKIN_GROUP_ORDER = ['理監事', '榮譽顧問／榮譽理事', '永久', '企業', '一般', 'EMBA', '非會員'];
 let checkinGroupFilter = null; // null = 顯示全部類別，否則只顯示這個類別
 
+function feeInfo(name){
+  const type = findRosterType(name);
+  const prior = nonMemberHistory[normalizeName(name)] || 0;
+  if(type && type!=='EMBA') return {kind:'member', prior, pay:false};
+  if(type==='EMBA') return {kind:'emba', prior, pay: prior>0};
+  return {kind:'none', prior, pay:true};
+}
 function buildCheckinCard(name, ev){
   const done = !!(ev.checkins && ev.checkins[name]);
   const type = findRosterType(name);
   const card = document.createElement('div');
   card.className = 'checkin-card' + (done ? ' done' : '');
+  const fi = feeInfo(name);
   let tagHtml;
-  if(type){
+  if(fi.kind==='member'){
     tagHtml = `<span class="tag tag-${type}">${type}</span>`;
+  } else if(fi.kind==='emba'){
+    tagHtml = fi.pay
+      ? `<span class="tag" style="color:var(--miss);background:var(--miss-bg);">EMBA．第${fi.prior+1}次．需收費</span>`
+      : `<span class="tag tag-EMBA">EMBA．首次免費</span>`;
   } else {
-    const priorCount = nonMemberHistory[normalizeName(name)] || 0;
-    if(priorCount === 0){
-      tagHtml = `<span class="tag" style="color:var(--slate-tag);background:var(--slate-tag-bg);">非會員．首次免費</span>`;
-    } else {
-      tagHtml = `<span class="tag" style="color:var(--miss);background:var(--miss-bg);">非會員．第${priorCount+1}次．需收費</span>`;
-    }
+    tagHtml = `<span class="tag" style="color:var(--miss);background:var(--miss-bg);">名冊無紀錄．需繳報名費</span>`;
   }
   card.innerHTML = `
     <div class="cname">${escapeHtml(name)}</div>
@@ -10843,15 +10853,15 @@ function renderCheckinGridOnly(){
 
   const total = ev.registrants.length;
   const checkedCount = Object.keys(ev.checkins||{}).length;
-  const paidCount = ev.registrants.filter(n=>findRosterType(n)).length;
-  const needPayCount = ev.registrants.filter(n=>!findRosterType(n) && (nonMemberHistory[normalizeName(n)]||0) > 0).length;
+  const paidCount = ev.registrants.filter(n=>feeInfo(n).kind==='member').length;
+  const needPayCount = ev.registrants.filter(n=>feeInfo(n).pay).length;
   summary.innerHTML = `
     <span>報名人數：<b>${total}</b></span>
     <span>已報到：<b>${checkedCount}</b></span>
     <span>未報到：<b>${total-checkedCount}</b></span>
     <span>會員：<b>${paidCount}</b></span>
     <span>非會員：<b>${total-paidCount}</b></span>
-    <span>非會員需收費：<b style="color:var(--miss);">${needPayCount}</b></span>
+    <span>需收費：<b style="color:var(--miss);">${needPayCount}</b></span>
   `;
 }
 
@@ -11053,9 +11063,9 @@ document.getElementById('exportCheckinBtn').addEventListener('click', ()=>{
   const rows = [['活動名稱','活動日期','姓名','會員類別','非會員第幾次來','是否需收費','報到時間']];
   names.forEach(name=>{
     const type = findRosterType(name);
-    const priorCount = nonMemberHistory[normalizeName(name)] || 0;
-    const visitNo = type ? '' : (priorCount + 1);
-    const needPay = type ? '' : (priorCount === 0 ? '免費' : '需收費');
+    const fi = feeInfo(name);
+    const visitNo = fi.kind==='emba' ? (fi.prior + 1) : '';
+    const needPay = fi.kind==='member' ? '' : (fi.kind==='none' ? '需繳報名費' : (fi.pay ? '需收費' : '免費'));
     const ts = checkins[name];
     const d = new Date(ts);
     const tsDisplay = isNaN(d.getTime()) ? ts : d.toLocaleString('zh-TW', { hour12:false });
